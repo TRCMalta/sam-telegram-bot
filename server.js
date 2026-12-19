@@ -21,6 +21,7 @@ import * as mkt from "./lib/market.js";
 import { projectInvestment, formatProjection, RETURN_PRESETS } from "./lib/projections.js";
 import { startProactive } from "./lib/proactive.js";
 import { notifyGordon, describeProactiveRejection, gordonEnabled } from "./lib/gordon.js";
+import { resolveClaudeModel, claudeThinkingParams } from "./lib/claude-model.js";
 
 const app = express();
 app.use(express.json());
@@ -74,7 +75,9 @@ function logEvent(kind, fields = {}) {
 const PORT = process.env.PORT || 3000;
 const TELEGRAM_TOKEN = process.env.TELEGRAM_TOKEN;
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
-const CLAUDE_MODEL = process.env.CLAUDE_MODEL || "claude-sonnet-4-6";
+const CLAUDE_MODEL = resolveClaudeModel(process.env);
+// Sonnet 5.5 thinks by default; this keeps it to no up-front thinking, as 4.6 ran. See lib/claude-model.js.
+const CLAUDE_THINKING = claudeThinkingParams(CLAUDE_MODEL);
 
 // Firefish
 const FIREFISH_CLIENT_ID = process.env.FIREFISH_CLIENT_ID;
@@ -2716,6 +2719,7 @@ async function askSamToWrite(instruction, digest) {
   try {
     const response = await anthropic.messages.create({
       model: CLAUDE_MODEL,
+      ...CLAUDE_THINKING,
       max_tokens: 500,
       // Proactive messages need the finance, memory and calendar context but
       // never the Malta funding-scheme rules — scope it like any other call.
@@ -2940,6 +2944,7 @@ async function handleMessage(chatId, userMessage, userName, channel = 'telegram'
     // First Claude call WITH tools
     let response = await anthropic.messages.create({
       model: CLAUDE_MODEL,
+      ...CLAUDE_THINKING,
       max_tokens: 4096,
       cache_control: { type: 'ephemeral' },  // automatic: caches the conversation tail
       system: systemPrompt,
@@ -3015,6 +3020,7 @@ async function handleMessage(chatId, userMessage, userName, channel = 'telegram'
 
       response = await anthropic.messages.create({
         model: CLAUDE_MODEL,
+        ...CLAUDE_THINKING,
         max_tokens: 4096,
         cache_control: { type: 'ephemeral' },
         system: systemPrompt,
@@ -3031,6 +3037,7 @@ async function handleMessage(chatId, userMessage, userName, channel = 'telegram'
       messages.push({ role: 'user', content: [{ type: 'text', text: 'Please summarise what you found so far and give Beverly the best answer you can with the information gathered. Do not call any more tools.' }] });
       response = await anthropic.messages.create({
         model: CLAUDE_MODEL,
+        ...CLAUDE_THINKING,
         max_tokens: 4096,
         cache_control: { type: 'ephemeral' },
         system: systemPrompt,
@@ -3224,6 +3231,7 @@ async function pingClaude() {
     // forces the request to complete in a single round-trip.
     const r = await anthropic.messages.create({
       model: CLAUDE_MODEL,
+      ...CLAUDE_THINKING,
       max_tokens: 10,
       messages: [{ role: 'user', content: 'pong' }],
     });
